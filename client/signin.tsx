@@ -34,6 +34,9 @@ export function SignInHere({ account, theme, onDone }: { account: Account; theme
   const [code, setCode] = useState("");
   const input = useRef<SettingsInputHandle>(null);
   const left = useLeft();
+  // The sign-in on screen now; a reply for one that was stopped or replaced is ignored.
+  const active = useRef<string | null>(null);
+  active.current = session?.id ?? null;
   const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
 
   // Follow the session until it finishes; the sign-in happens in another tab or device.
@@ -119,8 +122,11 @@ export function SignInHere({ account, theme, onDone }: { account: Account; theme
             disabled={busy || !code.trim()}
             onPress={async () => {
               setBusy(true);
+              const sessionId = session.id;
               try {
-                const result = await submit({ sessionId: session.id, code });
+                const result = await submit({ sessionId, code });
+                // Checking a code can take a while; after Stop or leaving, its reply changes nothing.
+                if (left.current || active.current !== sessionId) return;
                 input.current?.replaceText("");
                 setCode("");
                 if (!result.ok) toast.error(result.error ?? "That code didn't work");

@@ -90,6 +90,7 @@ function screen(Component: unknown, props: Record<string, unknown>) {
     of: (name: string) => calls.filter((c) => c.name === name).map(({ host, input }) => ({ host, ...input })),
     settle,
     rows,
+    input: (label: string) => tree.root.find((node: any) => node.type === "SettingsInput" && node.props.label === label),
     async show(host: string) {
       await act(async () => {
         if (tree) tree.update(view(host));
@@ -178,6 +179,25 @@ test("a status reply that arrives after Stop signing in is ignored", async () =>
   assert.equal(done, 0);
   assert.deepEqual(s.of("accounts.signin.cancel")[0], { host: "A", sessionId: "s1" });
 });
+
+for (const leave of ["Stop signing in", "closing the screen"] as const) {
+  test(`a code check that replies after ${leave} shows nothing`, async () => {
+    const s = screen(SignInHere, { account: claude, onDone: () => undefined });
+    s.replies["accounts.signin.start"] = () => ({ sessionId: "s1", view: waiting });
+    const checked = later<unknown>();
+    s.replies["accounts.signin.code"] = () => checked.promise;
+    await s.show("A");
+    await s.press("Sign in here");
+    await act(async () => s.input("Code from the page").props.onChangeText("abc#def"));
+    await s.press("Finish signing in");
+    assert.deepEqual(s.of("accounts.signin.code"), [{ host: "A", sessionId: "s1", code: "abc#def" }]);
+    if (leave === "Stop signing in") await s.press("Stop signing in");
+    else await s.close();
+    await checked.send({ ok: false, error: "That code didn't work" });
+    await s.settle(50);
+    assert.deepEqual(toasts, []);
+  });
+}
 
 test("a status reply that arrives after the screen closed is ignored", async () => {
   let done = 0;
